@@ -2,27 +2,30 @@ package com.example.juegofacial
 
 import android.Manifest
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.juegofacial.ui.theme.JuegoFacialTheme
+
 
 class MainActivity : ComponentActivity() {
     private var hasPermission by mutableStateOf(false)
@@ -31,10 +34,13 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { isGranted: Boolean ->
         hasPermission = isGranted
+        Log.d("MainActivity", "Permiso de cámara: ${if (isGranted) "✅ Otorgado" else "❌ Denegado"}")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        Log.d("MainActivity", "🚀 Iniciando aplicación...")
 
         // Solicitar permiso de cámara
         requestPermissionLauncher.launch(Manifest.permission.CAMERA)
@@ -62,17 +68,33 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun FaceRacingGame() {
-    val viewModel: GameViewModel = GameViewModel()
+    val viewModel: GameViewModel = viewModel()
+    var showInstructions by remember { mutableStateOf(true) }
+    var faceDetectionCount by remember { mutableStateOf(0) }
+
+    // Log para debug
+    LaunchedEffect(Unit) {
+        Log.d("FaceRacingGame", "🎮 Juego iniciado")
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Vista previa de la cámara (semi-transparente para ver el juego)
+        // Vista previa de la cámara
         CameraPreview(
             onFaceDetected = { headRotationY, _ ->
+                faceDetectionCount++
                 viewModel.updateCarPosition(headRotationY)
+                if (showInstructions) {
+                    showInstructions = false
+                }
+
+                // Log cada 30 frames
+                if (faceDetectionCount % 30 == 0) {
+                    Log.d("FaceRacingGame", "📊 Detecciones: $faceDetectionCount, Rotación: $headRotationY")
+                }
             },
             modifier = Modifier
                 .fillMaxSize()
-                .alpha(0.3f) // Semi-transparente
+                .alpha(0.15f)
         )
 
         // Juego superpuesto
@@ -80,32 +102,193 @@ fun FaceRacingGame() {
             viewModel = viewModel,
             modifier = Modifier.fillMaxSize()
         )
+
+        // Indicador de cámara y debug
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(16.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(
+                        color = Color.Red.copy(alpha = 0.3f),
+                        shape = CircleShape
+                    )
+                    .border(
+                        width = 2.dp,
+                        color = Color.Red,
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "📹",
+                    fontSize = 24.sp
+                )
+            }
+
+            // Contador de detecciones (para debug)
+            Text(
+                text = "Detecciones: $faceDetectionCount",
+                color = Color.White,
+                fontSize = 10.sp,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+
+        // Instrucciones iniciales
+        if (showInstructions && !viewModel.gameState.isGameOver) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.7f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                    modifier = Modifier.padding(32.dp)
+                ) {
+                    Text(
+                        text = "🏎️",
+                        fontSize = 72.sp
+                    )
+
+                    Text(
+                        text = "¡PREPÁRATE!",
+                        color = Color(0xFF00FF88),
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                color = Color(0xFF1A1A2E).copy(alpha = 0.9f),
+                                shape = RoundedCornerShape(16.dp)
+                            )
+                            .padding(24.dp)
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            InstructionItem(
+                                emoji = "⬅️",
+                                text = "Inclina la cabeza a la IZQUIERDA"
+                            )
+                            InstructionItem(
+                                emoji = "➡️",
+                                text = "Inclina la cabeza a la DERECHA"
+                            )
+                            InstructionItem(
+                                emoji = "🚫",
+                                text = "Evita los obstáculos rojos"
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Mueve tu cabeza para empezar",
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 16.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun InstructionItem(emoji: String, text: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Start,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = emoji,
+            fontSize = 32.sp,
+            modifier = Modifier.padding(end = 16.dp)
+        )
+        Text(
+            text = text,
+            color = Color.White,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
 @Composable
 fun PermissionScreen(onRequestPermission: () -> Unit) {
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF0F2027),
+                        Color(0xFF203A43),
+                        Color(0xFF2C5364)
+                    )
+                )
+            ),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+            modifier = Modifier.padding(32.dp)
         ) {
             Text(
-                text = "Permiso de Cámara Requerido",
-                style = MaterialTheme.typography.headlineMedium
+                text = "📸",
+                fontSize = 80.sp
             )
 
             Text(
-                text = "Este juego necesita acceso a la cámara para detectar tu rostro",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.Gray
+                text = "Permiso de Cámara",
+                style = MaterialTheme.typography.headlineLarge,
+                color = Color.White,
+                fontWeight = FontWeight.Bold
             )
 
-            Button(onClick = onRequestPermission) {
-                Text("Permitir Cámara")
+            Box(
+                modifier = Modifier
+                    .background(
+                        color = Color(0xFF1A1A2E).copy(alpha = 0.9f),
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                    .padding(24.dp)
+            ) {
+                Text(
+                    text = "Este juego usa la cámara frontal para detectar el movimiento de tu cara y controlar el auto",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Color.White.copy(alpha = 0.8f),
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            Button(
+                onClick = onRequestPermission,
+                modifier = Modifier
+                    .padding(top = 16.dp)
+                    .height(56.dp)
+                    .width(240.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF00FF88),
+                    contentColor = Color.Black
+                )
+            ) {
+                Text(
+                    "✓ Permitir Cámara",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }

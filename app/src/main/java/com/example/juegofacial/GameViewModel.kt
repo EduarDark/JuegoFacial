@@ -125,10 +125,29 @@ class GameViewModel : ViewModel() {
         // Incrementar score por obstáculos evitados
         val obstaclesPassed = gameState.obstacles.size - updatedObstacles.size
 
+        // Actualizar partículas
+        val updatedParticles = gameState.particles
+            .map { it.update(gameState.gameSpeed) }
+            .filter { it.isAlive() }
+
+        // Generar nuevas partículas
+        val newParticles = List(GameConfig.PARTICLE_SPAWN_RATE) {
+            Particle(
+                position = Offset(
+                    Random.nextFloat() * screenWidth,
+                    -10f
+                ),
+                velocity = Random.nextFloat() * 3f + 2f,
+                size = Random.nextFloat() * 3f + 2f
+            )
+        }
+
         gameState = gameState.copy(
             obstacles = updatedObstacles,
+            particles = updatedParticles + newParticles,
             score = gameState.score + obstaclesPassed,
-            gameSpeed = (gameState.gameSpeed + 0.001f).coerceAtMost(15f) // Aumentar velocidad gradualmente
+            gameSpeed = (gameState.gameSpeed + 0.001f).coerceAtMost(15f), // Aumentar velocidad gradualmente
+            highScore = maxOf(gameState.highScore, gameState.score + obstaclesPassed)
         )
     }
 
