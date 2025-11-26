@@ -15,7 +15,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -25,7 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.juegofacial.ui.theme.JuegoFacialTheme
-
 
 class MainActivity : ComponentActivity() {
     private var hasPermission by mutableStateOf(false)
@@ -52,7 +50,9 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     if (hasPermission) {
-                        FaceRacingGame()
+                        GameApp(
+                            onExit = { finish() }
+                        )
                     } else {
                         PermissionScreen(
                             onRequestPermission = {
@@ -67,10 +67,71 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun FaceRacingGame() {
+fun GameApp(onExit: () -> Unit) {
     val viewModel: GameViewModel = viewModel()
+    var currentScreen by remember { mutableStateOf(Screen.MAIN_MENU) }
+    var selectedDifficulty by remember { mutableStateOf(Difficulty.MEDIUM) }
+
+    // High scores por dificultad
+    var highScores by remember {
+        mutableStateOf(mapOf(
+            Difficulty.EASY to 0,
+            Difficulty.MEDIUM to 0,
+            Difficulty.HARD to 0
+        ))
+    }
+
+    // Actualizar high score cuando termina el juego
+    LaunchedEffect(viewModel.gameState.isGameOver) {
+        if (viewModel.gameState.isGameOver && viewModel.gameState.score > 0) {
+            val currentDifficulty = viewModel.gameState.difficulty
+            val currentHighScore = highScores[currentDifficulty] ?: 0
+            if (viewModel.gameState.score > currentHighScore) {
+                highScores = highScores.toMutableMap().apply {
+                    put(currentDifficulty, viewModel.gameState.score)
+                }
+            }
+        }
+    }
+
+    when (currentScreen) {
+        Screen.MAIN_MENU, Screen.DIFFICULTY_SELECT, Screen.RECORDS -> {
+            LobbyScreen(
+                onStartGame = { difficulty ->
+                    selectedDifficulty = difficulty
+                    viewModel.setDifficulty(difficulty)
+                    currentScreen = Screen.GAME
+                },
+                highScores = highScores,
+                onExit = onExit
+            )
+        }
+        Screen.GAME -> {
+            FaceRacingGame(
+                viewModel = viewModel,
+                onBackToMenu = {
+                    currentScreen = Screen.MAIN_MENU
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun FaceRacingGame(
+    viewModel: GameViewModel,
+    onBackToMenu: () -> Unit
+) {
     var showInstructions by remember { mutableStateOf(true) }
     var faceDetectionCount by remember { mutableStateOf(0) }
+
+    // Cuando el juego termina, volver al menú después de un delay
+    LaunchedEffect(viewModel.gameState.isGameOver) {
+        if (viewModel.gameState.isGameOver) {
+            showInstructions = true
+            faceDetectionCount = 0
+        }
+    }
 
     // Log para debug
     LaunchedEffect(Unit) {
@@ -100,7 +161,8 @@ fun FaceRacingGame() {
         // Juego superpuesto
         GameScreen(
             viewModel = viewModel,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            onBackToMenu = onBackToMenu
         )
 
         // Indicador de cámara y debug
@@ -128,14 +190,6 @@ fun FaceRacingGame() {
                     fontSize = 24.sp
                 )
             }
-
-            // Contador de detecciones (para debug)
-            Text(
-                text = "Detecciones: $faceDetectionCount",
-                color = Color.White,
-                fontSize = 10.sp,
-                modifier = Modifier.padding(top = 4.dp)
-            )
         }
 
         // Instrucciones iniciales
@@ -160,6 +214,14 @@ fun FaceRacingGame() {
                         text = "¡PREPÁRATE!",
                         color = Color(0xFF00FF88),
                         fontSize = 36.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    // Mostrar dificultad seleccionada
+                    Text(
+                        text = "${viewModel.gameState.difficulty.emoji} ${viewModel.gameState.difficulty.displayName}",
+                        color = Color.White,
+                        fontSize = 24.sp,
                         fontWeight = FontWeight.Bold
                     )
 

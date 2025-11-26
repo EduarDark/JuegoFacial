@@ -17,7 +17,8 @@ class FaceDetectorHelper(
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
             .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_NONE)
             .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_NONE)
-            .setMinFaceSize(0.15f) // Detectar caras más pequeñas
+            .setMinFaceSize(0.15f)
+            .enableTracking()
             .build()
     )
 
@@ -37,20 +38,20 @@ class FaceDetectorHelper(
                         val face = faces[0]
 
                         // headEulerAngleY: giro horizontal (izquierda/derecha)
-                        // Positivo = cabeza girada a la derecha
-                        // Negativo = cabeza girada a la izquierda
                         val headRotationY = face.headEulerAngleY
 
-                        // headEulerAngleZ: inclinación (arriba/abajo)
+                        // headEulerAngleZ: inclinación
                         val headRotationZ = face.headEulerAngleZ
 
                         onFaceDetected(headRotationY, headRotationZ)
 
-                        Log.d("FaceDetector", "Rotation Y: $headRotationY, Z: $headRotationZ")
+                        Log.d("FaceDetector", "✅ Cara detectada - Rotation Y: $headRotationY")
+                    } else {
+                        Log.d("FaceDetector", "⚠️ No se detectó ninguna cara")
                     }
                 }
                 .addOnFailureListener { e ->
-                    Log.e("FaceDetector", "Error en detección facial", e)
+                    Log.e("FaceDetector", "❌ Error en detección facial", e)
                 }
                 .addOnCompleteListener {
                     imageProxy.close()

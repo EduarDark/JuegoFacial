@@ -1,6 +1,5 @@
 package com.example.juegofacial
 
-import android.content.Context
 import android.util.Log
 import androidx.camera.core.*
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -13,8 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 @Composable
 fun CameraPreview(
@@ -25,12 +24,14 @@ fun CameraPreview(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var faceDetectorHelper by remember { mutableStateOf<FaceDetectorHelper?>(null) }
+    val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
 
     DisposableEffect(Unit) {
         faceDetectorHelper = FaceDetectorHelper(onFaceDetected)
 
         onDispose {
             faceDetectorHelper?.close()
+            cameraExecutor.shutdown()
         }
     }
 
@@ -44,10 +45,14 @@ fun CameraPreview(
                     try {
                         val cameraProvider = cameraProviderFuture.get()
 
+                        Log.d("CameraPreview", "🎥 Iniciando cámara...")
+
                         // Preview
-                        val preview = Preview.Builder().build().also {
-                            it.setSurfaceProvider(previewView.surfaceProvider)
-                        }
+                        val preview = Preview.Builder()
+                            .build()
+                            .also {
+                                it.setSurfaceProvider(previewView.surfaceProvider)
+                            }
 
                         // Image Analysis para detección facial
                         val imageAnalyzer = ImageAnalysis.Builder()
@@ -55,10 +60,7 @@ fun CameraPreview(
                             .build()
                             .also {
                                 faceDetectorHelper?.let { detector ->
-                                    it.setAnalyzer(
-                                        ContextCompat.getMainExecutor(ctx),
-                                        detector
-                                    )
+                                    it.setAnalyzer(cameraExecutor, detector)
                                 }
                             }
 
@@ -74,8 +76,10 @@ fun CameraPreview(
                             imageAnalyzer
                         )
 
+                        Log.d("CameraPreview", "✅ Cámara iniciada correctamente")
+
                     } catch (exc: Exception) {
-                        Log.e("CameraPreview", "Error al iniciar cámara", exc)
+                        Log.e("CameraPreview", "❌ Error al iniciar cámara", exc)
                     }
                 }, ContextCompat.getMainExecutor(ctx))
 
@@ -85,12 +89,3 @@ fun CameraPreview(
         )
     }
 }
-
-private suspend fun Context.getCameraProvider(): ProcessCameraProvider =
-    suspendCoroutine { continuation ->
-        ProcessCameraProvider.getInstance(this).also { cameraProvider ->
-            cameraProvider.addListener({
-                continuation.resume(cameraProvider.get())
-            }, ContextCompat.getMainExecutor(this))
-        }
-    }
